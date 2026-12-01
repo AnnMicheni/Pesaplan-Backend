@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -38,7 +39,44 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // No valid logged-in user
+    @ExceptionHandler(UnauthenticatedException.class)
+    public ResponseEntity<Map<String, Object>> handleUnauthenticated(
+            UnauthenticatedException exception) {
+
+        return errorResponse(
+                HttpStatus.UNAUTHORIZED,
+                exception.getMessage()
+        );
+    }
+
+    // Record missing or owned by another user
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceNotFound(
+            ResourceNotFoundException exception) {
+
+        return errorResponse(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+    }
+
+    // Request is valid but breaks a business rule
+    @ExceptionHandler(BusinessRuleException.class)
+    public ResponseEntity<Map<String, Object>> handleBusinessRule(
+            BusinessRuleException exception) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("message", exception.getMessage());
+        if (!exception.getFields().isEmpty()) {
+            response.put("fields", exception.getFields());
+        }
+
+        return ResponseEntity.badRequest().body(response);
+    }
+
     // Invalid request fields
+    // The frontend reads field messages from "fields" (see docs/API.md)
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidationErrors(
             MethodArgumentNotValidException exception) {
@@ -53,8 +91,8 @@ public class GlobalExceptionHandler {
         );
 
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("message", "Validation failed");
-        response.put("errors", fieldErrors);
+        response.put("message", "Please check the highlighted fields.");
+        response.put("fields", fieldErrors);
 
         return ResponseEntity.badRequest().body(response);
     }
@@ -70,6 +108,17 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Wrong type in the URL, e.g. /api/goals/abc
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception) {
+
+        return errorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Invalid value for '" + exception.getName() + "'."
+        );
+    }
+
     // Database constraint errors
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDatabaseConflict(
@@ -81,18 +130,28 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFound(
+            NoResourceFoundException exception) {
+
+        return errorResponse(
+                HttpStatus.NOT_FOUND,
+                "The requested endpoint does not exist."
+        );
+    }
+
     // Unexpected errors
     @ExceptionHandler(Exception.class)
-public ResponseEntity<Map<String, Object>> handleGeneralErrors(
-        Exception exception) {
+    public ResponseEntity<Map<String, Object>> handleGeneralErrors(
+            Exception exception) {
 
-    exception.printStackTrace();
+        exception.printStackTrace();
 
-    return errorResponse(
-            HttpStatus.INTERNAL_SERVER_ERROR,
-            "An unexpected error occurred."
-    );
-}
+        return errorResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "An unexpected error occurred."
+        );
+    }
 
     private ResponseEntity<Map<String, Object>> errorResponse(
             HttpStatus status,
@@ -103,14 +162,4 @@ public ResponseEntity<Map<String, Object>> handleGeneralErrors(
 
         return ResponseEntity.status(status).body(response);
     }
-
-    @ExceptionHandler(NoResourceFoundException.class)
-public ResponseEntity<Map<String, Object>> handleNotFound(
-        NoResourceFoundException exception) {
-
-    return errorResponse(
-            HttpStatus.NOT_FOUND,
-            "The requested endpoint does not exist."
-    );
-}
 }
