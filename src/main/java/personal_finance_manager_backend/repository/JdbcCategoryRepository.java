@@ -47,11 +47,13 @@ public class JdbcCategoryRepository implements CategoryRepository {
     // Convert a database row into a Category
     private final RowMapper<Category> categoryRowMapper = (ResultSet rs, int rowNum) -> {
 
-        long owner = rs.getLong("user_id");
+        // wasNull() must be called straight after reading user_id
+        long ownerValue = rs.getLong("user_id");
+        Long owner = rs.wasNull() ? null : ownerValue;
 
         return new Category(
                 rs.getLong("id"),
-                rs.wasNull() ? null : owner,
+                owner,
                 rs.getString("name"),
                 TransactionType.valueOf(rs.getString("type"))
         );
