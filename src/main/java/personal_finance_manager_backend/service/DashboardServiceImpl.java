@@ -1,29 +1,32 @@
 
 package personal_finance_manager_backend.service;
 
-import java.math.BigDecimal;
-import java.util.List;
-
 import org.springframework.stereotype.Service;
-
 import personal_finance_manager_backend.dto.DashboardResponse;
 import personal_finance_manager_backend.model.SavingsGoal;
 import personal_finance_manager_backend.repository.DashboardRepository;
 import personal_finance_manager_backend.repository.DashboardRepository.FinancialTotals;
 import personal_finance_manager_backend.repository.SavingsGoalRepository;
+import personal_finance_manager_backend.dto.BudgetResponse;
+
+import java.math.BigDecimal;
+import java.util.List;
 
 @Service
 public class DashboardServiceImpl implements DashboardService {
 
     private final DashboardRepository dashboardRepository;
     private final SavingsGoalRepository savingsGoalRepository;
+    private final BudgetService budgetService;
 
     public DashboardServiceImpl(
             DashboardRepository dashboardRepository,
-            SavingsGoalRepository savingsGoalRepository) {
+            SavingsGoalRepository savingsGoalRepository,
+            BudgetService budgetService) {
 
         this.dashboardRepository = dashboardRepository;
         this.savingsGoalRepository = savingsGoalRepository;
+        this.budgetService = budgetService;
     }
 
     @Override
@@ -68,6 +71,11 @@ public class DashboardServiceImpl implements DashboardService {
                                 goal.getTargetDate()
                         ))
                         .toList();
+        List<BudgetResponse> budgets = budgetService
+                .getBudgets(userId, null)
+                .stream()
+                .map(BudgetResponse::from)
+                .toList();
 
         // 8. Return the complete dashboard response.
         return new DashboardResponse(
@@ -78,7 +86,8 @@ public class DashboardServiceImpl implements DashboardService {
                 monthlySummary,
                 expenseBreakdown,
                 recentTransactions,
-                savingsGoalSummaries
+                savingsGoalSummaries,
+                budgets
         );
     }
 }

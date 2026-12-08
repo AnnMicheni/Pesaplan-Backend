@@ -13,7 +13,8 @@ public record DashboardResponse(
         List<MonthlySummary> monthlySummary,
         List<CategoryBreakdown> expenseBreakdown,
         List<RecentTransaction> recentTransactions,
-        List<SavingsGoalSummary> savingsGoals
+        List<SavingsGoalSummary> savingsGoals,
+        List<BudgetResponse> budgets
 ) {
 
     public record MonthlySummary(
