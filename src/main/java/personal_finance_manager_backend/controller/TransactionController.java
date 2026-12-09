@@ -42,18 +42,13 @@ public class TransactionController {
     public ResponseEntity<List<TransactionResponse>> findAll(
             Authentication authentication,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) LocalDate fromDate,
             @RequestParam(required = false) LocalDate toDate) {
         List<TransactionResponse> result = transactionService
-                .findAll(authentication.getName(), type, category, fromDate, toDate)
+                .findAll(authentication.getName(), type, categoryId, fromDate, toDate)
                 .stream().map(this::toResponse).toList();
         return ResponseEntity.ok(result);
-    }
-
-    @GetMapping("/categories")
-    public ResponseEntity<List<String>> categories(Authentication authentication) {
-        return ResponseEntity.ok(transactionService.categories(authentication.getName()));
     }
 
     @GetMapping("/category-totals")
@@ -88,7 +83,7 @@ public class TransactionController {
 
     private TransactionResponse toResponse(Transaction item) {
         return new TransactionResponse(item.getId(), item.getType(), item.getAmount(),
-                item.getCategory(), item.getDescription(), item.getTransactionDate(),
-                item.getCreatedAt(), item.getUpdatedAt());
+                item.getCategoryId(), item.getCategoryName(), item.getDescription(),
+                item.getTransactionDate(), item.getCreatedAt(), item.getUpdatedAt());
     }
 }

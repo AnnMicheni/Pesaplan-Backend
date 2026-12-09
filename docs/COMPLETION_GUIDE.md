@@ -56,11 +56,10 @@ The token is stored as a SHA-256 hash in `revoked_tokens` until its expiry. The 
 All transaction endpoints require a valid Bearer token. Records are scoped to the authenticated user's ID.
 
 - `POST /api/transactions` — create an income or expense
-- `GET /api/transactions` — list history; optional filters: `type`, `category`, `fromDate`, `toDate`
+- `GET /api/transactions` — list history; optional filters: `type`, `categoryId`, `fromDate`, `toDate`
 - `GET /api/transactions/{id}` — get one transaction owned by the signed-in user
 - `PUT /api/transactions/{id}` — edit a transaction owned by the signed-in user
 - `DELETE /api/transactions/{id}` — delete a transaction owned by the signed-in user
-- `GET /api/transactions/categories` — categories already used by this user
 - `GET /api/transactions/category-totals` — totals grouped by category; optional `type`, `fromDate`, `toDate`
 
 Create/update JSON example:
@@ -69,13 +68,13 @@ Create/update JSON example:
 {
   "type": "EXPENSE",
   "amount": 1250.00,
-  "category": "Food",
+  "categoryId": 1,
   "description": "Groceries",
   "transactionDate": "2026-11-27"
 }
 ```
 
-`type` must be `INCOME` or `EXPENSE`; amount must be greater than zero; category and transaction date are required. Dates use `YYYY-MM-DD`.
+`type` must be `INCOME` or `EXPENSE`; amount must be greater than zero; `categoryId` must identify a built-in category or one owned by the signed-in user and its type must match the transaction type. Dates use `YYYY-MM-DD`. Responses include `categoryId` and `categoryName`. Load category choices from `GET /api/categories?type=EXPENSE` or `GET /api/categories?type=INCOME`.
 
 ## Build and test
 

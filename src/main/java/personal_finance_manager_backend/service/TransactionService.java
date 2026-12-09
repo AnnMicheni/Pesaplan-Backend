@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import personal_finance_manager_backend.dto.TransactionRequest;
+import personal_finance_manager_backend.exception.BusinessRuleException;
+import personal_finance_manager_backend.model.Category;
 import personal_finance_manager_backend.model.Transaction;
 import personal_finance_manager_backend.model.Income;
 import personal_finance_manager_backend.model.Expense;
@@ -18,23 +20,27 @@ import personal_finance_manager_backend.repository.TransactionRepository.Categor
 public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final UserService userService;
+    private final CategoryService categoryService;
 
-    public TransactionService(TransactionRepository transactionRepository, UserService userService) {
+    public TransactionService(TransactionRepository transactionRepository,
+                              UserService userService,
+                              CategoryService categoryService) {
         this.transactionRepository = transactionRepository;
         this.userService = userService;
+        this.categoryService = categoryService;
     }
 
     public Transaction create(String email, TransactionRequest request) {
-        Transaction item = fromRequest(request);
-        item.setUserId(resolveUserId(email));
+        Long userId = resolveUserId(email);
+        Transaction item = fromRequest(userId, request);
         return transactionRepository.save(item);
     }
 
-    public List<Transaction> findAll(String email, String type, String category,
-                                               LocalDate fromDate, LocalDate toDate) {
+    public List<Transaction> findAll(String email, String type, Long categoryId,
+                                     LocalDate fromDate, LocalDate toDate) {
         validateDateRange(fromDate, toDate);
         validateType(type);
-        return transactionRepository.findAll(resolveUserId(email), type, category, fromDate, toDate);
+        return transactionRepository.findAll(resolveUserId(email), type, categoryId, fromDate, toDate);
     }
 
     public Transaction findOne(String email, Long id) {
@@ -44,8 +50,7 @@ public class TransactionService {
 
     public Transaction update(String email, Long id, TransactionRequest request) {
         Long userId = resolveUserId(email);
-        Transaction item = fromRequest(request);
-        item.setUserId(userId);
+        Transaction item = fromRequest(userId, request);
         if (!transactionRepository.update(id, userId, item)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found.");
         }
@@ -58,10 +63,6 @@ public class TransactionService {
         }
     }
 
-    public List<String> categories(String email) {
-        return transactionRepository.findCategories(resolveUserId(email));
-    }
-
     public List<CategoryTotal> categoryTotals(String email, String type,
                                                LocalDate fromDate, LocalDate toDate) {
         validateType(type);
@@ -69,20 +70,32 @@ public class TransactionService {
         return transactionRepository.categoryTotals(resolveUserId(email), type, fromDate, toDate);
     }
 
+    private Transaction fromRequest(Long userId, TransactionRequest request) {
+        String normalizedType = request.type().trim().toUpperCase();
+        Category category = categoryService.findCategory(userId, request.categoryId())
+                .orElseThrow(() -> new BusinessRuleException("categoryId", "Choose a valid category."));
+        if (!category.getType().name().equals(normalizedType)) {
+            throw new BusinessRuleException("categoryId",
+                    "This category does not match the transaction type.");
+        }
+
+        Transaction item = normalizedType.equals("INCOME") ? new Income() : new Expense();
+        item.setUserId(userId);
+        item.setType(normalizedType);
+        item.setAmount(request.amount());
+        item.setCategoryId(category.getId());
+        item.setCategoryName(category.getName());
+        // Keep the legacy text column populated until the separate V8 migration is applied.
+        item.setCategory(category.getName());
+        item.setDescription(request.description() == null ? null : request.description().trim());
+        item.setTransactionDate(request.transactionDate());
+        return item;
+    }
+
     private Long resolveUserId(String email) {
         return userService.findUserByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."))
                 .getId();
-    }
-
-    private Transaction fromRequest(TransactionRequest request) {
-        Transaction item = request.type().equalsIgnoreCase("INCOME") ? new Income() : new Expense();
-        item.setType(request.type().toUpperCase());
-        item.setAmount(request.amount());
-        item.setCategory(request.category().trim());
-        item.setDescription(request.description() == null ? null : request.description().trim());
-        item.setTransactionDate(request.transactionDate());
-        return item;
     }
 
     private void validateType(String type) {

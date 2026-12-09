@@ -9,6 +9,9 @@ public class Transaction {
     private Long userId;
     private String type;
     private BigDecimal amount;
+    private Long categoryId;
+    private String categoryName;
+    // Kept temporarily for the legacy transactions.category database column (removed in V8).
     private String category;
     private String description;
     private LocalDate transactionDate;
@@ -23,6 +26,10 @@ public class Transaction {
     public void setType(String type) { this.type = type; }
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
+    public Long getCategoryId() { return categoryId; }
+    public void setCategoryId(Long categoryId) { this.categoryId = categoryId; }
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
     public String getDescription() { return description; }

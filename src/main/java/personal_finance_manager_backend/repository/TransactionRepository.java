@@ -27,65 +27,73 @@ public class TransactionRepository {
     public Transaction save(Transaction transaction) {
         String sql = """
                 INSERT INTO transactions
-                    (user_id, type, amount, category, description, transaction_date)
-                VALUES (?, ?, ?, ?, ?, ?)
-                RETURNING id, user_id, type, amount, category, description,
+                    (user_id, type, amount, category_id, category, description, transaction_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                RETURNING id, user_id, type, amount, category_id, category,
+                          category AS category_name, description,
                           transaction_date, created_at, updated_at
                 """;
         return jdbcTemplate.queryForObject(sql, mapper,
                 transaction.getUserId(), transaction.getType(), transaction.getAmount(),
-                transaction.getCategory(), transaction.getDescription(), transaction.getTransactionDate());
+                transaction.getCategoryId(), transaction.getCategory(), transaction.getDescription(),
+                transaction.getTransactionDate());
     }
 
     public Optional<Transaction> findByIdAndUserId(Long id, Long userId) {
         String sql = """
-                SELECT id, user_id, type, amount, category, description,
-                       transaction_date, created_at, updated_at
-                FROM transactions WHERE id = ? AND user_id = ?
+                SELECT t.id, t.user_id, t.type, t.amount, t.category_id, t.category,
+                       COALESCE(c.name, t.category) AS category_name, t.description,
+                       t.transaction_date, t.created_at, t.updated_at
+                FROM transactions t
+                LEFT JOIN categories c ON c.id = t.category_id
+                WHERE t.id = ? AND t.user_id = ?
                 """;
         List<Transaction> rows = jdbcTemplate.query(sql, mapper, id, userId);
         return rows.stream().findFirst();
     }
 
-    public List<Transaction> findAll(Long userId, String type, String category,
-                                               LocalDate fromDate, LocalDate toDate) {
+    public List<Transaction> findAll(Long userId, String type, Long categoryId,
+                                      LocalDate fromDate, LocalDate toDate) {
         StringBuilder sql = new StringBuilder("""
-                SELECT id, user_id, type, amount, category, description,
-                       transaction_date, created_at, updated_at
-                FROM transactions WHERE user_id = ?
+                SELECT t.id, t.user_id, t.type, t.amount, t.category_id, t.category,
+                       COALESCE(c.name, t.category) AS category_name, t.description,
+                       t.transaction_date, t.created_at, t.updated_at
+                FROM transactions t
+                LEFT JOIN categories c ON c.id = t.category_id
+                WHERE t.user_id = ?
                 """);
         List<Object> args = new ArrayList<>();
         args.add(userId);
         if (type != null && !type.isBlank()) {
-            sql.append(" AND type = ?");
+            sql.append(" AND t.type = ?");
             args.add(type.toUpperCase());
         }
-        if (category != null && !category.isBlank()) {
-            sql.append(" AND LOWER(category) = LOWER(?)");
-            args.add(category.trim());
+        if (categoryId != null) {
+            sql.append(" AND t.category_id = ?");
+            args.add(categoryId);
         }
         if (fromDate != null) {
-            sql.append(" AND transaction_date >= ?");
+            sql.append(" AND t.transaction_date >= ?");
             args.add(fromDate);
         }
         if (toDate != null) {
-            sql.append(" AND transaction_date <= ?");
+            sql.append(" AND t.transaction_date <= ?");
             args.add(toDate);
         }
-        sql.append(" ORDER BY transaction_date DESC, id DESC");
+        sql.append(" ORDER BY t.transaction_date DESC, t.id DESC");
         return jdbcTemplate.query(sql.toString(), mapper, args.toArray());
     }
 
     public boolean update(Long id, Long userId, Transaction transaction) {
         String sql = """
                 UPDATE transactions
-                SET type = ?, amount = ?, category = ?, description = ?,
+                SET type = ?, amount = ?, category_id = ?, category = ?, description = ?,
                     transaction_date = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND user_id = ?
                 """;
         return jdbcTemplate.update(sql, transaction.getType(), transaction.getAmount(),
-                transaction.getCategory(), transaction.getDescription(), transaction.getTransactionDate(),
-                id, userId) > 0;
+                transaction.getCategoryId(), transaction.getCategory(), transaction.getDescription(),
+                transaction.getTransactionDate(), id, userId) > 0;
     }
 
     public boolean delete(Long id, Long userId) {
@@ -93,33 +101,29 @@ public class TransactionRepository {
                 "DELETE FROM transactions WHERE id = ? AND user_id = ?", id, userId) > 0;
     }
 
-    public List<String> findCategories(Long userId) {
-        return jdbcTemplate.queryForList(
-                "SELECT DISTINCT category FROM transactions WHERE user_id = ? ORDER BY category",
-                String.class, userId);
-    }
-
     public List<CategoryTotal> categoryTotals(Long userId, String type,
                                                LocalDate fromDate, LocalDate toDate) {
         StringBuilder sql = new StringBuilder("""
-                SELECT category, SUM(amount) AS total
-                FROM transactions WHERE user_id = ?
+                SELECT COALESCE(c.name, t.category) AS category, SUM(t.amount) AS total
+                FROM transactions t
+                LEFT JOIN categories c ON c.id = t.category_id
+                WHERE t.user_id = ?
                 """);
         List<Object> args = new ArrayList<>();
         args.add(userId);
         if (type != null && !type.isBlank()) {
-            sql.append(" AND type = ?");
+            sql.append(" AND t.type = ?");
             args.add(type.toUpperCase());
         }
         if (fromDate != null) {
-            sql.append(" AND transaction_date >= ?");
+            sql.append(" AND t.transaction_date >= ?");
             args.add(fromDate);
         }
         if (toDate != null) {
-            sql.append(" AND transaction_date <= ?");
+            sql.append(" AND t.transaction_date <= ?");
             args.add(toDate);
         }
-        sql.append(" GROUP BY category ORDER BY category");
+        sql.append(" GROUP BY COALESCE(c.name, t.category) ORDER BY category");
         return jdbcTemplate.query(sql.toString(), (rs, rowNum) ->
                 new CategoryTotal(rs.getString("category"), rs.getBigDecimal("total")), args.toArray());
     }
@@ -131,9 +135,12 @@ public class TransactionRepository {
         Transaction item = "INCOME".equalsIgnoreCase(transactionType) ? new Income() : new Expense();
         item.setId(rs.getLong("id"));
         item.setUserId(rs.getLong("user_id"));
-        item.setType(rs.getString("type"));
+        item.setType(transactionType);
         item.setAmount(rs.getBigDecimal("amount"));
+        long categoryId = rs.getLong("category_id");
+        item.setCategoryId(rs.wasNull() ? null : categoryId);
         item.setCategory(rs.getString("category"));
+        item.setCategoryName(rs.getString("category_name"));
         item.setDescription(rs.getString("description"));
         item.setTransactionDate(rs.getObject("transaction_date", LocalDate.class));
         item.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());

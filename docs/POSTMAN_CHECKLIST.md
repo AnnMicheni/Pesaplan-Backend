@@ -30,7 +30,7 @@ Authorization: Bearer Token
 {
   "type": "EXPENSE",
   "amount": 850.00,
-  "category": "Food",
+  "categoryId": 1,
   "description": "Lunch",
   "transactionDate": "2026-11-27"
 }
@@ -44,7 +44,7 @@ POST `/api/transactions`
 {
   "type": "INCOME",
   "amount": 45000.00,
-  "category": "Salary",
+  "categoryId": 10,
   "description": "Monthly salary",
   "transactionDate": "2026-11-27"
 }
@@ -56,11 +56,12 @@ GET `/api/transactions`
 Expected: 200 with only the signed-in user's records.
 
 ## 6. Filter history (KAN-20)
-GET `/api/transactions?type=EXPENSE&category=Food&fromDate=2026-11-01&toDate=2026-11-30`
+GET `/api/transactions?type=EXPENSE&categoryId=1&fromDate=2026-11-01&toDate=2026-11-30`
 Expected: 200 with matching records.
 
 ## 7. View categories and category totals (KAN-19)
-GET `/api/transactions/categories`
+GET `/api/categories?type=EXPENSE`
+GET `/api/categories?type=INCOME`
 GET `/api/transactions/category-totals`
 GET `/api/transactions/category-totals?type=EXPENSE`
 Expected: 200.
@@ -76,7 +77,7 @@ PUT `/api/transactions/TRANSACTION_ID`
 {
   "type": "EXPENSE",
   "amount": 900.00,
-  "category": "Food",
+  "categoryId": 1,
   "description": "Updated lunch amount",
   "transactionDate": "2026-11-27"
 }
@@ -89,6 +90,8 @@ Expected: 204. GET the same ID afterward; expected 404.
 
 ## 11. Validation and ownership checks (KAN-22)
 - Try amount `0`: expected 400.
+- Try a category ID that does not exist or belongs to another user: expected 400 with a `categoryId` field error.
+- Try an INCOME transaction with an EXPENSE category ID (or vice versa): expected 400 with a `categoryId` field error.
 - Try type `TRANSFER`: expected 400.
 - Try a date range where `fromDate` is after `toDate`: expected 400.
 - Try using User A's token to access User B's transaction ID: expected 404.
