@@ -1,0 +1,122 @@
+# Backend CI/CD
+#  - every pull request into master: build, run all tests, check the migrations on real PostgreSQL
+#  - every push to master: the same, then build the Docker image and publish it to GitHub Packages
+name: Backend CI/CD
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build and run all tests
+        # The tests use the in-memory H2 database from src/test/resources, so no secrets are needed
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
+
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+          retention-days: 14
+
+  migrations:
+    name: Migrations on PostgreSQL
+    runs-on: ubuntu-latest
+    # A throwaway PostgreSQL, the same major version as Neon
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: pesaplan_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run every migration on an empty database
+        # Catches PostgreSQL-only problems that the H2 tests cannot see
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/src/main/resources/db/migration:/flyway/sql" \
+            flyway/flyway \
+            -url=jdbc:postgresql://localhost:5432/pesaplan_ci \
+            -user=postgres -password=postgres \
+            -locations=filesystem:/flyway/sql \
+            -validateMigrationNaming=true \
+            migrate
+
+      - name: Show the resulting schema version
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/src/main/resources/db/migration:/flyway/sql" \
+            flyway/flyway \
+            -url=jdbc:postgresql://localhost:5432/pesaplan_ci \
+            -user=postgres -password=postgres \
+            -locations=filesystem:/flyway/sql \
+            info
+
+  docker:
+    name: Publish Docker image
+    needs: [test, migrations]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and push to GitHub Packages
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${GITHUB_SHA::7}"
+          docker push "$IMAGE:latest"
+          echo "Published $IMAGE:${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy (when a host is set up)
+        # Add a repository secret DEPLOY_HOOK_URL (for example a Render deploy hook) to turn this on
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_HOOK_URL" ]; then
+            echo "No DEPLOY_HOOK_URL secret yet: image published, deploy skipped." >> "$GITHUB_STEP_SUMMARY"
+          else
+            curl -fsS -X POST "$DEPLOY_HOOK_URL"
+            echo "Deploy triggered." >> "$GITHUB_STEP_SUMMARY"
+          fi
