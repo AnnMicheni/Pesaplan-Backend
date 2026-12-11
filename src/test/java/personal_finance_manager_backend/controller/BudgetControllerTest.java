@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -34,11 +35,13 @@ import personal_finance_manager_backend.model.Budget;
 import personal_finance_manager_backend.model.BudgetAlert;
 import personal_finance_manager_backend.model.Category;
 import personal_finance_manager_backend.model.TransactionType;
+import personal_finance_manager_backend.model.UserProfile;
 import personal_finance_manager_backend.security.CurrentUserProvider;
 import personal_finance_manager_backend.security.JwtAuthenticationFilter;
 import personal_finance_manager_backend.service.BudgetMonitor;
 import personal_finance_manager_backend.service.BudgetService;
 import personal_finance_manager_backend.service.CategoryService;
+import personal_finance_manager_backend.service.ProfileService;
 
 /**
  * Tests the HTTP layer only: URLs, JSON, validation and status codes.
@@ -69,11 +72,20 @@ class BudgetControllerTest {
     private CategoryService categoryService;
 
     @MockitoBean
+    private ProfileService profileService;
+
+    @MockitoBean
     private CurrentUserProvider currentUser;
 
     @BeforeEach
     void loggedInUser() {
         when(currentUser.getCurrentUserId()).thenReturn(USER_ID);
+        when(profileService.getProfile(USER_ID)).thenReturn(profile(true));
+    }
+
+    private UserProfile profile(boolean budgetAlerts) {
+        return new UserProfile(USER_ID, "Grace Njoroge", "grace@test.com", null, null, "KES", "en", "MONDAY",
+                false, budgetAlerts, true, LocalDateTime.of(2026, 12, 1, 9, 0));
     }
 
     private Budget budget(long id, String category, String limit, String spent) {
@@ -201,6 +213,17 @@ class BudgetControllerTest {
                 .andExpect(jsonPath("$[0].id").value("budget-3"))
                 .andExpect(jsonPath("$[0].level").value("danger"))
                 .andExpect(jsonPath("$[0].title").value("Transport budget exceeded"));
+    }
+
+    @Test
+    void getNotifications_budgetAlertsSwitchedOff_returnsEmptyList() throws Exception {
+        when(profileService.getProfile(USER_ID)).thenReturn(profile(false));
+
+        mvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        verifyNoInteractions(budgetMonitor);
     }
 
     @Test
