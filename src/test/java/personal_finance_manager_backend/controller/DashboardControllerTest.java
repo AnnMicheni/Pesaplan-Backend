@@ -20,6 +20,8 @@ class DashboardControllerTest {
     private CurrentUserProvider currentUser;
     private DashboardController dashboardController;
 
+    private final Long userId = 1L;
+
     @BeforeEach
     void setUp() {
         dashboardService = mock(DashboardService.class);
@@ -76,4 +78,5 @@ class DashboardControllerTest {
 
         verify(dashboardService, never()).getDashboard(anyLong());
     }
+}
 }
