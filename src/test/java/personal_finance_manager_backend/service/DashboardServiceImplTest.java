@@ -124,6 +124,10 @@ class DashboardServiceImplTest {
         assertEquals(1, response.savingsGoals().size());
 
         assertEquals("Emergency Fund",
+                response.savingsGoals().getFirst().name());
+
+        assertEquals(new BigDecimal("25.0"),
+                response.savingsGoals().getFirst().progressPercentage());
                 response.savingsGoals().get(0).name());
 
         assertEquals(new BigDecimal("25.0"),

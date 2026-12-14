@@ -36,6 +36,8 @@ class DashboardControllerTest {
     @Test
     void shouldReturnDashboardForAuthenticatedUser() {
 
+        Long userId = 1L;
+
         DashboardResponse expectedResponse = new DashboardResponse(
                 new BigDecimal("100000"),
                 new BigDecimal("40000"),
@@ -76,4 +78,5 @@ class DashboardControllerTest {
 
         verify(dashboardService, never()).getDashboard(anyLong());
     }
+}
 }
