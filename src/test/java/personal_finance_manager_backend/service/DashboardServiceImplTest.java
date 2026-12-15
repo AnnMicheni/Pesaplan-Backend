@@ -128,7 +128,7 @@ class DashboardServiceImplTest {
 
         assertEquals(new BigDecimal("25.0"),
                 response.savingsGoals().getFirst().progressPercentage());
-                response.savingsGoals().get(0).name());
+                response.savingsGoals().get(0).name();
 
         assertEquals(new BigDecimal("25.0"),
                 response.savingsGoals().get(0).progressPercentage());

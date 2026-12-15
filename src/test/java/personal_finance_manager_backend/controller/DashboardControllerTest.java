@@ -79,4 +79,4 @@ class DashboardControllerTest {
         verify(dashboardService, never()).getDashboard(anyLong());
     }
 }
-}
+
